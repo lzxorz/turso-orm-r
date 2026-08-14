@@ -11,10 +11,14 @@ pub fn derive_from_row(input: TokenStream) -> TokenStream {
 #[derive(Default)]
 struct Attrs {
     rename: Option<LitStr>,
-    with: Option<Path>,
-    input_type: Option<Type>,
     skip: bool,
     default: bool,
+
+    /// 自定义转换函数，例如 `bool_from_int`
+    with: Option<Path>,
+
+    /// `Row::get::<T>()` 使用的数据库值类型。
+    row_type: Option<Type>,
 }
 
 fn expand(input: &DeriveInput) -> Result<proc_macro2::TokenStream> {
@@ -35,22 +39,32 @@ fn expand(input: &DeriveInput) -> Result<proc_macro2::TokenStream> {
         let attrs = parse_attrs(field)?;
 
         if attrs.skip {
-            if attrs.rename.is_some() || attrs.with.is_some() || attrs.input_type.is_some() || attrs.default {
+            if attrs.rename.is_some() || attrs.with.is_some() || attrs.row_type.is_some() || attrs.default {
                 return Err(Error::new_spanned(field, "`skip` cannot be combined with `rename`, `with`, `type`, or `default`"));
             }
             initializers.push(quote! { #field_name: ::core::default::Default::default() });
             continue;
         }
 
-        if attrs.with.is_some() != attrs.input_type.is_some() {
-            return Err(Error::new_spanned(field, "`with` and `type` must be specified together"));
+        if attrs.with.is_some() && attrs.row_type.is_none() {
+            return Err(Error::new_spanned(
+                field,
+                "`#[from_row(with = \"...\")]` requires `type = \"...\"`; for example `#[from_row(with = \"bool_from_int\", type = \"i64\")]`",
+            ));
+        }
+
+        if attrs.with.is_none() && attrs.row_type.is_some() {
+            return Err(Error::new_spanned(
+                field,
+                "`#[from_row(type = \"...\")]` requires `with = \"...\"`; `type` specifies the value type read from the Turso row",
+            ));
         }
 
         let column_name = attrs.rename.as_ref().map(|x| x.value()).unwrap_or_else(|| field_name.to_string());
         let column_lit = LitStr::new(&column_name, field_name.span());
 
-        let expr = if let (Some(with), Some(input_type)) = (&attrs.with, &attrs.input_type) {
-            quote! { #with(row.get::<#input_type>(index)?)? }
+        let expr = if let (Some(with), Some(row_type)) = (&attrs.with, &attrs.row_type) {
+            quote! { #with(row.get::<#row_type>(index)?)? }
         } else {
             let ty = &field.ty;
             quote! { row.get::<#ty>(index)? }
@@ -96,13 +110,22 @@ fn parse_attrs(field: &syn::Field) -> Result<Attrs> {
                 Ok(())
             } else if meta.path.is_ident("with") {
                 let value: LitStr = meta.value()?.parse()?;
-                let path: Path = value.parse().map_err(|e| meta.error(format!("invalid `with` path: {e}")))?;
-                if attrs.with.replace(path).is_some() { return Err(meta.error("duplicate `with`")); }
+                let path: Path = value.parse().map_err(|e| {
+                    meta.error(format!("invalid `with` path `{}`: {e}", value.value()))
+                })?;
+                if attrs.with.replace(path).is_some() {
+                    return Err(meta.error("duplicate `with`"));
+                }
                 Ok(())
             } else if meta.path.is_ident("type") {
+                if attrs.row_type.is_some() {
+                    return Err(meta.error("duplicate #[from_row(type = \"...\")]"));
+                }
                 let value: LitStr = meta.value()?.parse()?;
-                let ty: Type = value.parse().map_err(|e| meta.error(format!("invalid Rust type: {e}")))?;
-                if attrs.input_type.replace(ty).is_some() { return Err(meta.error("duplicate `type`")); }
+                let ty: Type = value.parse().map_err(|e| {
+                    meta.error(format!("invalid Rust type `{}` in `type`: {e}", value.value()))
+                })?;
+                if attrs.row_type.replace(ty).is_some() { return Err(meta.error("duplicate `type`")); }
                 Ok(())
             } else if meta.path.is_ident("skip") {
                 if attrs.skip { return Err(meta.error("duplicate `skip`")); }
@@ -111,7 +134,9 @@ fn parse_attrs(field: &syn::Field) -> Result<Attrs> {
                 if attrs.default { return Err(meta.error("duplicate `default`")); }
                 attrs.default = true; Ok(())
             } else {
-                Err(meta.error("unsupported from_row attribute; expected rename, with, type, skip, or default"))
+                Err(meta.error(
+                    "unsupported from_row attribute; expected `rename = \"...\"`, `with = \"...\"`, `type = \"...\"`, `skip`, or `default`"
+                ))
             }
         })?;
     }

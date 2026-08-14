@@ -25,19 +25,34 @@ let todos = db.query_list::<Todo>(sql, params).await?;
 
 `ColumnMap` is created once per query result and maps result-column names to indexes. `rename` changes the column name used for lookup. `with + type` generates code such as `bool_from_int(row.get::<i64>(index)?)?`. `skip` uses `Default::default()`. `default` uses `Default::default()` only when the column is absent.
 
-
-`skip` does not read a database column and initializes the field with `Default::default()`:
-
-```rust
-#[from_row(skip)]
-selected: bool,
 ```
-
-`default` uses `Default::default()` when the requested result-set column is missing:
-
-```rust
-#[from_row(default)]
-missing_value: Option<String>,
+┌──────────────────────────────────────────────┐
+│                 FromRow                      │
+├──────────────────────────────────────────────┤
+│ 普通字段                                      │
+│     pub id: i64                              │
+│         ↓                                    │
+│     row.get::<i64>()                         │
+│                                              │
+│ rename                                       │
+│     #[from_row(rename = "todo_title")]       │
+│         ↓                                    │
+│     改 column name                           │
+│                                              │
+│ with + type                                  │
+│     #[from_row(                              │
+│         with = "enum_from_int",              │
+│         type = "i64"                         │
+│     )]                                       │
+│         ↓                                    │
+│     enum_from_int(row.get::<i64>()?)?        │
+│                                              │
+│ skip                                         │
+│     Default::default()                       │
+│                                              │
+│ default                                      │
+│     列不存在 → Default::default()             │
+└──────────────────────────────────────────────┘
 ```
 
 ## Custom conversion with `with` + `type`
@@ -78,6 +93,36 @@ enum_from_string
 date_from_int
 date_from_string
 ```
+
+## 常见 `type`
+
+可以是 Turso `Row::get<T>()` 支持的类型，例如：
+
+```
+type = "i64"
+type = "i32"
+type = "f64"
+type = "String"
+type = "bool"
+type = "Vec<u8>"
+```
+
+也可以是：
+
+```
+type = "Option<i64>"
+type = "Option<String>"
+```
+
+甚至以后可以是：
+
+```
+type = "chrono::NaiveDateTime"
+```
+
+**前提是这个类型本身实现了 Turso 的 `FromValue`。**
+
+Turso 这里的约束就是 `Row::get<T>()` 要求 `T: FromValue`；
 
 For example:
 
