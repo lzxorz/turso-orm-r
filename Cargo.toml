@@ -1,16 +1,16 @@
 [workspace]
-members = [".", "turso-dao-derive"]
+members = [".", "derive"]
 resolver = "2"
 
 [package]
-name = "turso-dao"
+name = "turso-orm"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
 turso = "0.7.2"
-# thiserror = "2"
-turso-dao-derive = { path = "turso-dao-derive" }
+
+derive = { path = "derive" }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

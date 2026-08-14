@@ -76,8 +76,8 @@ fn expand(input: &DeriveInput) -> Result<proc_macro2::TokenStream> {
     }
 
     Ok(quote! {
-        impl ::turso_dao::FromRow for #name {
-            fn from_row(row: &::turso::Row, columns: &::turso_dao::ColumnMap) -> Result<Self, ::turso::Error> {
+        impl ::turso_orm::FromRow for #name {
+            fn from_row(row: &::turso::Row, columns: &::turso_orm::ColumnMap) -> Result<Self, ::turso::Error> {
                 Ok(Self { #(#initializers,)* })
             }
         }

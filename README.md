@@ -1,9 +1,9 @@
-# turso-dao
+# turso-orm
 
 Small Rust DAO layer for Turso with compile-time `#[derive(FromRow)]`.
 
 ```rust
-use turso_dao::{FromRow, TursoDb};
+use turso_orm::{FromRow, TursoDb};
 
 #[derive(Debug, FromRow)]
 struct Todo {
