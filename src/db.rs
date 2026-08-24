@@ -68,6 +68,30 @@ impl TursoDb {
         Ok(())
     }
 
+    /// 判断是否存在行
+    /// SQL 语句格式: 
+    ///     SELECT 1 FROM ... WHERE ... LIMIT 1
+    /// 示例: 
+    ///     let exists = db.exists("SELECT 1 FROM sqlite_schema WHERE tbl_name=? AND type='table' LIMIT 1", (name,)).await?;
+    ///     println!("{exists}");
+    pub async fn exists(&self, sql: &str, params: impl IntoParams) -> Result<bool> {
+        // 提取 SELECT 至 FROM 之间的内容
+        let select = sql.split_once("SELECT ").unwrap().1.split_once(" FROM ").unwrap().0;
+
+        let mut rows = self.conn.query(sql, params).await?;
+        Ok(rows.next().await.is_some())
+    }
+
+    /// 获取count数值
+    /// SQL 语句格式: 
+    ///     SELECT COUNT(*) FROM ... WHERE ...
+    /// 示例: 
+    ///     println!("count: {}", db.count("SELECT COUNT(*) FROM todo WHERE completed=0", ()).await?);
+    pub async fn count(&self, sql: &str, params: impl IntoParams) -> Result<i64> {
+        let row = self.conn.query_one(sql, params).await?;
+        Ok(row.get::<i64>(0)?)
+    }
+
     /// 执行批量 DDL 语句：通常初始化脚本使用
     /// 示例: db.execute_batch(
     ///     r#"
